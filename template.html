@@ -1,0 +1,45 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Zippto Night Owl dashboard</title>
+<meta name="claude:search" content="A dashboard of grocery delivery orders. Filter by city, hour band, week and experiment group, view orders, GMV, margin, repeat rate and on-time share, and drill from city to store to individual orders.">
+<style>:root{color-scheme:light;--bg:#f6f7f9;--c:#fff;--t:#17202a;--m:#64707d;--a:#4f46e5;--l:#dde1e7;--bad:#c0392b}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#12151a;--c:#1b2027;--t:#e8ebef;--m:#98a2ae;--a:#8b85ff;--l:#303741;--bad:#ff7b6b}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#12151a;--c:#1b2027;--t:#e8ebef;--m:#98a2ae;--a:#8b85ff;--l:#303741;--bad:#ff7b6b}
+body{margin:0;padding:16px;background:var(--bg);color:var(--t);font:14px system-ui,sans-serif}
+select,button{font:inherit;background:var(--c);color:var(--t);border:1px solid var(--l);border-radius:6px;padding:5px 8px}
+.bar,.k{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.k button{flex:1 1 140px;text-align:left}.k b{display:block;font-size:20px}.k .on{border:2px solid var(--a)}
+small{color:var(--m)}.box{background:var(--c);border:1px solid var(--l);border-radius:8px;padding:12px;margin:10px 0;overflow-x:auto}
+table{border-collapse:collapse;width:100%}td,th{padding:5px 8px;border-bottom:1px solid var(--l);text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+tr[data-k]{cursor:pointer}a{color:var(--a);cursor:pointer}.neg{color:var(--bad)}svg{width:100%;min-width:520px}svg text{fill:var(--m);font-size:11px}</style>
+<h2>Zippto Night Owl</h2><small>Cleaned, delivered orders, IST. Weeks 1–16 from 3 Aug 2026; night launched in week 9. CM includes allocated night store cost and excludes refunds unless labelled.</small>
+<div class=bar id=f></div><div class=k id=k>Loading…</div><div class=box id=g></div><div class=box><div id=path></div><table id=tb></table></div>
+<script>
+const N=__N__,ST=__ST__,C=['Bengaluru','Mumbai','Gurugram','Hyderabad'];
+const BANDS=[['All hours',0,24],['Night 00–04',0,4],['Day 04–24',4,24],['00–02',0,2],['02–04',2,4],['04–06',4,6],['06–12',6,12],['12–18',12,18],['18–22',18,22],['22–24',22,24]];
+const M=[['Orders',a=>a.n],['GMV ₹',a=>a.g],['AOV ₹',a=>a.g/a.n],['CM / order ₹',a=>a.cm/a.n],['CM after refunds ₹',a=>(a.cm-a.r)/a.n],['Repeat rate %',a=>100*a.rep/a.u],['On-time %',a=>100*a.ot/a.n]];
+let D,sel=0,drill={},seen=new Uint8Array(65536);
+const $=i=>document.getElementById(i),fmt=v=>isFinite(v)?v.toLocaleString('en-IN',{maximumFractionDigits:Math.abs(v)>999?0:1}):'–';
+function add(name,label,opts){const l=document.createElement('label');l.innerHTML=label+' <select id='+name+'>'+opts.map((o,i)=>`<option value=${i}>${o}</option>`).join('')+'</select>';$('f').append(l);$(name).onchange=()=>{if(name=='city')drill={};draw()}}
+const W=[...Array(16)].map((_,i)=>'W'+(i+1));
+add('city','City',['All',...C]);add('band','Hours',BANDS.map(b=>b[0]));add('from','From',W);add('to','To',W);add('grp','Group',['All','control','free_delivery']);$('from').value=8;$('to').value=15;
+function agg(rows){const a={n:0,g:0,cm:0,r:0,ot:0,u:0,rep:0},t=[];seen.fill(0);for(const i of rows){a.n++;a.g+=D.g[i];a.cm+=D.cm[i];a.r+=D.r[i];a.ot+=D.f[i]>>1;const c=D.c[i];if(!seen[c]){seen[c]=1;a.u++}else if(seen[c]==1){seen[c]=2;a.rep++}}return a}
+function draw(){
+ const city=+$('city').value,b=BANDS[$('band').value],w0=+$('from').value,w1=+$('to').value,g=+$('grp').value;
+ const base=[],rows=[],wk=W.map(()=>[]);
+ for(let i=0;i<N;i++){const s=D.s[i],c=C.indexOf(ST[s][1]);if(city&&c!=city-1)continue;if(D.h[i]<b[1]||D.h[i]>=b[2])continue;if(g&&(D.f[i]&1)!=g-1)continue;
+  if(drill.city!=null&&c!=drill.city)continue;if(drill.store!=null&&s!=drill.store)continue;
+  const w=D.d[i]/7|0;wk[w].push(i);if(w>=w0&&w<=w1)rows.push(i)}
+ const a=agg(rows);
+ $('k').innerHTML=M.map((m,j)=>`<button class="${j==sel?'on':''}" data-j=${j}><small>${m[0]}</small><b class="${m[1](a)<0?'neg':''}">${fmt(m[1](a))}</b></button>`).join('');
+ $('k').querySelectorAll('button').forEach(x=>x.onclick=()=>{sel=+x.dataset.j;draw()});
+ const v=wk.map(r=>r.length?M[sel][1](agg(r)):null),ok=v.filter(x=>x!=null),lo=Math.min(0,...ok),hi=Math.max(1,...ok),X=i=>50+i*46,Y=x=>160-(x-lo)/(hi-lo)*130;
+ $('g').innerHTML=`<b>${M[sel][0]} by week</b><svg viewBox="0 0 760 185">`+v.map((x,i)=>`<text x=${X(i)-8} y=180>${W[i]}</text>`+(x==null?'':`<rect x=${X(i)-13} width=26 y=${Math.min(Y(x),Y(0))} height=${Math.abs(Y(x)-Y(0))} fill="var(${x<0?'--bad':'--a'})" opacity=${i>=w0&&i<=w1?1:.3}><title>${fmt(x)}</title></rect><text x=${X(i)} text-anchor=middle y=${x<0?Y(x)+12:Y(x)-4}>${x>9999?fmt(x/1000)+'k':fmt(x)}</text>`)).join('')+'</svg>';
+ $('path').innerHTML='<a id=up>All cities</a>'+(drill.city!=null?' › <a id=up2>'+C[drill.city]+'</a>':'')+(drill.store!=null?' › '+ST[drill.store][0]:'')+' <small>(click a row to drill down)</small>';
+ $('up').onclick=()=>{drill={};draw()};if($('up2'))$('up2').onclick=()=>{delete drill.store;draw()};
+ if(drill.store!=null){$('tb').innerHTML='<tr><th>Order (latest 100)<th>Date<th>Hour<th>Group<th>GMV<th>CM<th>Refund<th>On time</tr>'+rows.slice(-100).reverse().map(i=>`<tr><td>O${String(D.o[i]).padStart(7,'0')}<td>${new Date(Date.UTC(2026,7,3+D.d[i])).toISOString().slice(0,10)}<td>${D.h[i]}:00<td>${D.f[i]&1?'free':'control'}<td>${fmt(D.g[i])}<td class="${D.cm[i]<0?'neg':''}">${fmt(D.cm[i])}<td>${fmt(D.r[i])}<td>${D.f[i]>>1?'yes':'no'}`).join('');return}
+ const G=new Map();for(const i of rows){const k=drill.city!=null?D.s[i]:C.indexOf(ST[D.s[i]][1]);(G.get(k)||G.set(k,[]).get(k)).push(i)}
+ $('tb').innerHTML='<tr><th>'+(drill.city!=null?'Store':'City')+M.map(m=>'<th>'+m[0]).join('')+'</tr>'+[...G].sort((x,y)=>x[0]-y[0]).map(([k,r])=>{const q=agg(r);return`<tr data-k=${k}><td>${drill.city!=null?ST[k][0]:C[k]}`+M.map(m=>`<td class="${m[1](q)<0?'neg':''}">${fmt(m[1](q))}`).join('')}).join('');
+ $('tb').querySelectorAll('tr[data-k]').forEach(r=>r.onclick=()=>{drill[drill.city!=null?'store':'city']=+r.dataset.k;draw()})}
+(async()=>{try{const bin=Uint8Array.from(atob('__B__'),c=>c.charCodeAt(0));const buf=await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+let p=0;const take=T=>{const n=N*T.BYTES_PER_ELEMENT,a=new T(buf.slice(p,p+n));p+=n;return a};
+D={o:take(Uint32Array),c:take(Uint16Array),s:take(Uint8Array),h:take(Uint8Array),d:take(Uint8Array),f:take(Uint8Array),g:take(Float32Array),cm:take(Float32Array),r:take(Float32Array)};draw()}catch(e){$('k').textContent='Could not load data: '+e.message}})();
+</script>
