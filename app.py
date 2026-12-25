@@ -1,4 +1,4 @@
-import pandas as pd, streamlit as st
+import altair as alt, pandas as pd, streamlit as st
 
 st.set_page_config(page_title="Zippto Night Owl", layout="wide")
 load = st.cache_data(lambda: pd.read_parquet("orders_clean.parquet"))
@@ -36,7 +36,12 @@ for col, (name, v) in zip(st.columns(6), kpis(f).items()):
     col.metric(name, f"{v:,.0f}" if name in ("Orders", "GMV (Rs)") else f"{v:,.1f}")
 
 metric = st.selectbox("Weekly trend", list(kpis(f)))
-st.bar_chart(pd.Series({w: kpis(x)[metric] for w, x in allweeks.groupby("week")}, name=metric))
+trend = pd.DataFrame([(w, kpis(x)[metric]) for w, x in allweeks.groupby("week")], columns=["Week", metric])
+y = alt.Y(f"{metric.replace('.', '')}:Q", title=metric,
+          scale=alt.Scale(domain=[min(0, trend[metric].min() * 1.15), max(0, trend[metric].max()) * 1.15]))
+base = alt.Chart(trend.rename(columns={metric: metric.replace('.', '')})).encode(x=alt.X("Week:O"), y=y)
+labels = base.mark_text(dy=-8, color="gray").encode(text=alt.Text(f"{metric.replace('.', '')}:Q", format=",.0f" if trend[metric].abs().max() > 1000 else ",.1f"))
+st.altair_chart((base.mark_bar() + labels).properties(height=380))
 
 st.subheader("Drill down")
 def table(x, by):
